@@ -10,8 +10,7 @@ public class CodeForces {
         in = new FastReader();
         out = new PrintWriter(System.out);
 
-        int t = 1;
-//        t = in.nextInt();
+        int t = in.nextInt();
         while(t-- > 0) {
             solve();
         }
@@ -20,16 +19,6 @@ public class CodeForces {
 
     static void solve() throws IOException {
         // Implement the solution
-        String s = in.nextLine();
-        Set<Character> set = new HashSet<>();
-        for(int i=0; i<s.length(); i++) {
-            set.add(s.charAt(i));
-        }
-        if(set.size() % 2 == 0) {
-            out.println("CHAT WITH HER!");
-        } else {
-            out.println("IGNORE HIM!");
-        }
     }
 
 
