@@ -360,6 +360,144 @@ Each of these is a direct application of 2.3 — try answering the four question
 
 ---
 
+# Backtracking Decision Framework: `visited[]` vs. `start` vs. `i = 0`
+
+A quick-reference for picking the right loop shape in a backtracking problem, plus one fully worked example (Word Search) showing the framework applied to a grid instead of a flat array.
+
+## The two questions
+
+It comes down to two yes/no questions, not four things to memorize:
+
+1. **Does the output care about order?** Is `[1,2]` a different result from `[2,1]`, or the same one?
+2. **Can the same element be reused later in the same result?**
+
+Those two questions combine into four combinations, and each one maps to exactly one loop shape.
+
+## The decision table
+
+| Order matters? | Reuse allowed? | Problem | Loop starts at | Needs `visited[]`? |
+|---|---|---|---|---|
+| No | No | Subsets, Combination Sum II | `start`, recurse `i+1` | No |
+| No | Yes | Combination Sum I | `start`, recurse `i` | No |
+| Yes | No | Permutations | `0`, every call | Yes |
+| Yes | Yes | All length-k strings from an alphabet (rare) | `0`, every call | No |
+
+## The code for each row
+
+```java
+// order doesn't matter, no reuse — Subsets / Combination Sum II
+void bt(int[] nums, int start, List<Integer> curr) {
+    for (int i = start; i < nums.length; i++) {
+        curr.add(nums[i]);
+        bt(nums, i + 1, curr);   // i+1: this index is gone for good
+        curr.remove(curr.size() - 1);
+    }
+}
+```
+
+```java
+// order doesn't matter, reuse allowed — Combination Sum I
+void bt(int[] nums, int start, List<Integer> curr) {
+    for (int i = start; i < nums.length; i++) {
+        curr.add(nums[i]);
+        bt(nums, i, curr);       // i, not i+1: this index can come up again
+        curr.remove(curr.size() - 1);
+    }
+}
+```
+
+```java
+// order matters, no reuse — Permutations
+void bt(int[] nums, boolean[] visited, List<Integer> curr) {
+    for (int i = 0; i < nums.length; i++) {   // always 0: any unused index qualifies
+        if (visited[i]) continue;
+        visited[i] = true;
+        curr.add(nums[i]);
+        bt(nums, visited, curr);
+        curr.remove(curr.size() - 1);
+        visited[i] = false;
+    }
+}
+```
+
+```java
+// order matters, reuse allowed — e.g. all length-k strings from a fixed alphabet
+void bt(char[] alphabet, int k, StringBuilder curr) {
+    if (curr.length() == k) { /* record */ return; }
+    for (int i = 0; i < alphabet.length; i++) {  // always 0, no visited[] needed either
+        curr.append(alphabet[i]);
+        bt(alphabet, k, curr);
+        curr.deleteCharAt(curr.length() - 1);
+    }
+}
+```
+
+## Why `start` physically can't produce permutations
+
+This is the mechanical reason, not just a rule to remember. `start`-based traversal only ever moves forward: once you pass index 0 without picking it, `start` becomes 1 or higher, and index 0 is unreachable for the rest of that path, permanently. But a valid permutation like `[2,1,3]` needs index 1's value placed *before* index 0's value — meaning after already being "past" index 1, you still need to come back for index 0. `start` can never do that; only a full `i=0` scan with `visited[]` can, because it re-examines every index every single call and just filters out the ones already committed.
+
+That's also exactly why `visited[]` is dead weight in a Combination Sum II-style solution — `start`-based traversal never needs to ask "have I used this before," because the index itself already guarantees it can't be revisited. `visited[]` only earns its keep when the loop has to start from `0` every time.
+
+## Reuse is independent of order
+
+That's what the fourth row of the table is for. Reuse allowed means nothing is ever excluded, so you don't need `visited[]` regardless of whether order matters: with reuse, `i` in the combination-style loop lets you pick the same index again; with reuse *and* order mattering, scanning from `0` every time already lets you pick anything, reuse or not, so there's nothing to track at all.
+
+## For interview purposes
+
+- Read the problem statement for the tell: "permutations," "arrangements," "orderings," "all sequences" → order matters. "Subsets," "combinations," "subsequences" → order doesn't matter, use `start`.
+- If you catch yourself reaching for `visited[]` on a combinations/subsets problem, that's usually a sign you're overcomplicating it — `start` alone is simpler and does the same job.
+- If you try to solve a permutations problem with `start`, you won't crash — you'll just silently produce *fewer* permutations than expected (only the ones where indices happen to stay in increasing order), which is a nasty bug to catch by eye since the output looks plausible, just incomplete.
+- There's a second way to do permutations without `visited[]` at all: swap `nums[start]` with `nums[i]` before recursing on `start+1`, then swap back after. Everything before `start` is "fixed/used," everything from `start` onward is "available" — same idea as the `start` pointer, just applied to permutations by physically reordering the array instead of tracking a boolean array. Worth knowing as an alternative if an interviewer asks for O(1) extra space instead of the O(n) `visited[]` array.
+
+---
+
+## Worked example: Word Search
+
+Word Search is a good stress-test for the framework because it adds one wrinkle the table doesn't cover on its own: the search space is a grid, not a flat array.
+
+**Mapped onto the framework:** Word Search is "order matters, no reuse" — the same row as Permutations — except the *choices* at each step aren't "any unused index," they're "the up-to-4 grid neighbors of where I currently am." That's the one wrinkle a grid adds. And since the word can start at any cell, the whole search is wrapped in a loop trying every `(r, c)` as a starting point.
+
+**The fix:**
+
+```java
+class Solution {
+    public boolean exist(char[][] board, String word) {
+        int rows = board.length, cols = board[0].length;
+        boolean[][] visited = new boolean[rows][cols];
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (dfs(board, word, r, c, 0, visited)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean dfs(char[][] board, String word, int r, int c, int idx, boolean[][] visited) {
+        if (idx == word.length()) return true;                                   // matched the whole word
+        if (r < 0 || r >= board.length || c < 0 || c >= board[0].length) return false;
+        if (visited[r][c] || board[r][c] != word.charAt(idx)) return false;       // pruning
+
+        visited[r][c] = true;                                                     // choose
+        boolean found = dfs(board, word, r + 1, c, idx + 1, visited)
+                      || dfs(board, word, r - 1, c, idx + 1, visited)
+                      || dfs(board, word, r, c + 1, idx + 1, visited)
+                      || dfs(board, word, r, c - 1, idx + 1, visited);            // explore all 4 directions
+        visited[r][c] = false;                                                    // un-choose
+        return found;
+    }
+}
+```
+
+Verified against the classic example (`board` with `"ABCCED"` → true, `"SEE"` → true, `"ABCB"` → false since it'd need to reuse a cell) and a small diagonal case (`"AD"` on a 2×2 board → correctly false).
+
+**For interview purposes:**
+
+- A common follow-up optimization: skip the separate `visited[][]` array. Temporarily overwrite `board[r][c]` with a sentinel like `'#'` before recursing (it can't match any real letter), then restore it afterward — same choose/un-choose idea, reusing the board itself instead of allocating extra space. Brings space down from O(rows·cols) to O(word.length()) for the call stack.
+- The four-direction pattern (a `dx/dy` array looped, instead of hand-unrolled `||` calls) is worth having ready — it's the standard skeleton for almost every grid-DFS problem: islands, flood fill, rotting oranges.
+- Complexity: O(rows · cols · 4^L), where L is `word.length()` — one DFS attempt from every cell, branching up to 4 ways at each of the L steps. Exponential in word length, but the `board[r][c] != word.charAt(idx)` check prunes almost every branch immediately in practice.
+
+---
+
 ## Quick-reference cheat sheet
 
 **Recursion, in one line:** base case + trust the smaller call + combine.
